@@ -1,7 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-
+import { createClient } from "@/lib/supabase/client";
+import { listPacientes, createPaciente, deletePaciente } from "@/lib/pacientes";
 type Paciente = {
   id: string;
   nombre: string;
@@ -37,22 +38,22 @@ export default function PacientesPage() {
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [cargado, setCargado] = useState(false);
-
-useEffect(() => {
-  try {
-    const datosGuardados = localStorage.getItem("vetor-pacientes");
-
-    if (datosGuardados) {
-      const pacientesGuardados = JSON.parse(datosGuardados);
-      setPacientes(pacientesGuardados);
+  const supabase = useMemo(() => createClient(), []);
+  useEffect(() => {
+    async function cargarPacientes() {
+      try {
+        const datos = await listPacientes(supabase);
+        setPacientes(datos);
+      } catch (error) {
+        console.error(error);
+        alert("No fue posible cargar los pacientes.");
+      } finally {
+        setCargado(true);
+      }
     }
-  } catch (error) {
-    console.error("No fue posible leer los pacientes guardados.", error);
-  } finally {
-    setCargado(true);
-  }
-}, []);
-
+  
+    cargarPacientes();
+  }, [supabase]);
 
 
   const pacientesFiltrados = useMemo(() => {
@@ -78,40 +79,40 @@ useEffect(() => {
     }));
   }
 
-  function guardarPaciente(evento: FormEvent<HTMLFormElement>) {
+  async function guardarPaciente(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-
+  
     if (!formulario.nombre.trim()) {
       alert("Escribe el nombre del paciente.");
       return;
     }
-
-    const nuevoPaciente: Paciente = {
-      id: Date.now().toString(),
-      ...formulario,
-    };
-
-    const pacientesActualizados = [nuevoPaciente, ...pacientes];
-
-setPacientes(pacientesActualizados);
-
-localStorage.setItem(
-  "vetor-pacientes",
-  JSON.stringify(pacientesActualizados)
-);
-    setFormulario(pacienteVacio);
-    setMostrarFormulario(false);
+  
+    try {
+      const nuevoPaciente = await createPaciente(supabase, formulario);
+      setPacientes((anteriores) => [nuevoPaciente, ...anteriores]);
+      setFormulario(pacienteVacio);
+      setMostrarFormulario(false);
+    } catch (error) {
+      console.error(error);
+      alert("No fue posible guardar el paciente.");
+    }
   }
 
-  function eliminarPaciente(id: string, nombre: string) {
+  async function eliminarPaciente(id: string, nombre: string) {
     const confirmar = window.confirm(
       `¿Seguro que deseas eliminar el expediente de ${nombre}?`
     );
-
-    if (confirmar) {
+  
+    if (!confirmar) return;
+  
+    try {
+      await deletePaciente(supabase, id);
       setPacientes((anteriores) =>
         anteriores.filter((paciente) => paciente.id !== id)
       );
+    } catch (error) {
+      console.error(error);
+      alert("No fue posible eliminar el paciente.");
     }
   }
 
